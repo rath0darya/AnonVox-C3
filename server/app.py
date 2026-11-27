@@ -257,3 +257,23 @@ async def convert_audio_wav(request: Request, filename: str = "audio.wav"):
     if not body:
         raise HTTPException(status_code=400, detail="Empty audio file")
     return _convert_pcm_wav(bytes(body), filename)
+
+
+@app.post("/convert/audio/wav/upload")
+async def convert_audio_wav_upload(
+    file: UploadFile = File(...),
+):
+    # Multipart route makes the audio upload control visible in Swagger UI.
+    # Read only the configured limit and close Starlette's spooled upload
+    # immediately; conversion itself remains in memory.
+    try:
+        raw = await file.read(MAX_UPLOAD_BYTES + 1)
+        filename = file.filename or "audio.wav"
+    finally:
+        await file.close()
+
+    if len(raw) > MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="Audio file too large; maximum is 8 MiB")
+    if not raw:
+        raise HTTPException(status_code=400, detail="Empty audio file")
+    return _convert_pcm_wav(raw, filename)
