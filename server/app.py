@@ -1,8 +1,10 @@
 from io import BytesIO
+import json
 import struct
 import wave
 import re
 import warnings
+import subprocess
 
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.responses import Response
@@ -13,6 +15,8 @@ MAX_UPLOAD_BYTES = 8 * 1024 * 1024
 MAX_IMAGE_PIXELS = 12_000_000
 MAX_AUDIO_SECONDS = 60
 MAX_AUDIO_FRAMES = 600_000
+MAX_VIDEO_SECONDS = 15
+MAX_VIDEO_PIXELS = 2_073_600
 AUDIO_OUTPUT_RATE = 22050
 PHONE_SIZE = (320, 240)
 PHONE_RATIO = PHONE_SIZE[0] / PHONE_SIZE[1]
@@ -33,13 +37,20 @@ def health():
 def formats():
     return {
         "audio": {
-            "input": ["PCM WAV, 8-bit or 16-bit, mono or stereo"],
-            "output": ["PCM WAV, 16-bit mono, 22050 Hz"],
+            "input": "Common FFmpeg-supported audio containers/codecs, subject to decoder availability",
+            "output": ["MP3, mono, 22050 Hz, 64 kbps"],
             "max_upload_bytes": MAX_UPLOAD_BYTES,
             "max_duration_seconds": MAX_AUDIO_SECONDS,
-            "max_frames": MAX_AUDIO_FRAMES,
-            "endpoint": "/convert/audio/wav/upload",
-            "raw_endpoint": "/convert/audio/wav"
+            "endpoint": "/convert/audio/mp3/upload",
+            "legacy_pcm_wav_endpoint": "/convert/audio/wav/upload"
+        },
+        "video": {
+            "input": "Common FFmpeg-supported video containers/codecs, subject to decoder availability",
+            "output": ["3GP, MPEG-4 Simple Profile, AAC-LC, 320x240, 12 fps"],
+            "max_upload_bytes": MAX_UPLOAD_BYTES,
+            "max_duration_seconds": MAX_VIDEO_SECONDS,
+            "max_input_dimensions": "1920x1080",
+            "endpoint": "/convert/video/3gp/upload"
         },
         "image": {
             "input": sorted(SUPPORTED_INPUTS),
@@ -54,7 +65,7 @@ def formats():
             "raw_upload": "/convert/image/raw",
             "large_jpeg": "Reduced-resolution JPEG decoding is attempted before the pixel safety check."
         },
-        "note": "GIF conversion uses its first frame. Audio currently supports PCM WAV only; MP3, AAC and AMR conversion are not implemented yet."
+        "note": "Audio/video conversion uses the FFmpeg executable provided by the Render native Python runtime. Unsupported, encrypted, damaged, or resource-excessive inputs may be rejected. Handset codec compatibility must be verified on a real Nokia C3-00."
     }
 
 
@@ -278,3 +289,142 @@ async def convert_audio_wav_upload(
     if not raw:
         raise HTTPException(status_code=400, detail="Empty audio file")
     return _convert_pcm_wav(raw, filename)
+
+
+def _safe_media_stem(filename: str, fallback: str) -> str:
+    name = (filename or fallback).rsplit("/", 1)[-1].rsplit(chr(92), 1)[-1]
+    stem = name.rsplit(".", 1)[0][:60]
+    return re.sub(r"[^A-Za-z0-9._-]", "_", stem) or fallback
+
+
+def _probe_media(raw: bytes) -> dict:
+    try:
+        probe = subprocess.run(
+            [
+                "ffprobe", "-v", "error",
+                "-protocol_whitelist", "pipe,crypto,data",
+                "-show_entries",
+                "format=duration:stream=codec_type,width,height,sample_rate,channels",
+                "-of", "json", "pipe:0"
+            ],
+            input=raw,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            timeout=10,
+            check=True
+        )
+        return json.loads(probe.stdout.decode("utf-8"))
+    except FileNotFoundError:
+        raise HTTPException(status_code=503, detail="FFmpeg tools are unavailable on this server")
+    except (subprocess.SubprocessError, ValueError, UnicodeDecodeError):
+        raise HTTPException(status_code=415, detail="Unsupported, damaged, or unreadable media file")
+
+
+def _run_ffmpeg(raw: bytes, args: list, timeout: int) -> bytes:
+    try:
+        result = subprocess.run(
+            ["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin",
+             "-threads", "1", "-protocol_whitelist", "pipe,crypto,data",
+             "-i", "pipe:0", *args, "pipe:1"],
+            input=raw,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            timeout=timeout,
+            check=True
+        )
+    except FileNotFoundError:
+        raise HTTPException(status_code=503, detail="FFmpeg is unavailable on this server")
+    except subprocess.TimeoutExpired:
+        raise HTTPException(status_code=504, detail="Conversion exceeded the free-server time limit; try a shorter or smaller file")
+    except subprocess.CalledProcessError:
+        raise HTTPException(status_code=415, detail="This file's codec or container cannot be converted by the current server")
+    if not result.stdout:
+        raise HTTPException(status_code=415, detail="No convertible media stream was found")
+    return result.stdout
+
+
+def _read_media_upload(file: UploadFile) -> tuple:
+    try:
+        raw = file.file.read(MAX_UPLOAD_BYTES + 1)
+        filename = file.filename or "media"
+    finally:
+        file.file.close()
+    if len(raw) > MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="File too large; maximum is 8 MiB")
+    if not raw:
+        raise HTTPException(status_code=400, detail="Empty file")
+    return raw, filename
+
+
+@app.post("/convert/audio/mp3/upload")
+def convert_audio_mp3_upload(file: UploadFile = File(...)):
+    raw, filename = _read_media_upload(file)
+    info = _probe_media(raw)
+    streams = info.get("streams", [])
+    audio_streams = [s for s in streams if s.get("codec_type") == "audio"]
+    if not audio_streams:
+        raise HTTPException(status_code=415, detail="No audio stream found")
+    try:
+        duration = float(info.get("format", {}).get("duration", 0))
+    except (TypeError, ValueError):
+        duration = 0
+    if duration <= 0 or duration > MAX_AUDIO_SECONDS:
+        raise HTTPException(status_code=413, detail="Audio must be between 0 and 60 seconds")
+    output = _run_ffmpeg(
+        raw,
+        ["-map", "0:a:0", "-vn", "-sn", "-dn", "-t", str(MAX_AUDIO_SECONDS),
+         "-ac", "1", "-ar", str(AUDIO_OUTPUT_RATE), "-c:a", "libmp3lame",
+         "-b:a", "64k", "-write_xing", "0", "-f", "mp3"],
+        45
+    )
+    if len(output) > 2 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Converted audio exceeds the output-size limit")
+    stem = _safe_media_stem(filename, "audio")
+    return Response(
+        content=output,
+        media_type="audio/mpeg",
+        headers={"Content-Disposition": f'attachment; filename="{stem}-nokia.mp3"'}
+    )
+
+
+@app.post("/convert/video/3gp/upload")
+def convert_video_3gp_upload(file: UploadFile = File(...)):
+    raw, filename = _read_media_upload(file)
+    info = _probe_media(raw)
+    streams = info.get("streams", [])
+    video_streams = [s for s in streams if s.get("codec_type") == "video"]
+    if not video_streams:
+        raise HTTPException(status_code=415, detail="No video stream found")
+    video = video_streams[0]
+    width, height = int(video.get("width") or 0), int(video.get("height") or 0)
+    if width <= 0 or height <= 0 or width * height > MAX_VIDEO_PIXELS:
+        raise HTTPException(status_code=413, detail="Video dimensions exceed the 1920x1080 safety limit")
+    try:
+        duration = float(info.get("format", {}).get("duration", 0))
+    except (TypeError, ValueError):
+        duration = 0
+    if duration <= 0 or duration > MAX_VIDEO_SECONDS:
+        raise HTTPException(status_code=413, detail="Video must be between 0 and 15 seconds on the free server")
+    audio_exists = any(s.get("codec_type") == "audio" for s in streams)
+    args = [
+        "-map", "0:v:0",
+        "-map", "0:a:0?" if audio_exists else "0:v:0",
+        "-t", str(MAX_VIDEO_SECONDS),
+        "-vf", "scale=320:240:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=320:240:(ow-iw)/2:(oh-ih)/2,fps=12",
+        "-r", "12", "-c:v", "mpeg4", "-profile:v", "0",
+        "-b:v", "180k", "-maxrate", "220k", "-bufsize", "440k",
+        "-pix_fmt", "yuv420p", "-threads", "1",
+        "-c:a", "aac", "-profile:a", "aac_low", "-b:a", "48k",
+        "-ar", "22050", "-ac", "1", "-f", "3gp"
+    ]
+    if not audio_exists:
+        args = [a for a in args if a not in ["-c:a", "aac", "-profile:a", "aac_low", "-b:a", "48k", "-ar", "22050", "-ac", "1"]]
+    output = _run_ffmpeg(raw, args, 60)
+    if len(output) > 4 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Converted video exceeds the output-size limit")
+    stem = _safe_media_stem(filename, "video")
+    return Response(
+        content=output,
+        media_type="video/3gpp",
+        headers={"Content-Disposition": f'attachment; filename="{stem}-nokia.3gp"'}
+    )
