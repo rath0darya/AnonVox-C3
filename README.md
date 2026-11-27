@@ -55,8 +55,9 @@ curl -X POST 'https://anonvox-c3.onrender.com/convert/image/raw?output=jpeg&fit=
 
 ## Audio conversion API (v0.5.0)
 
-- `POST /convert/audio/wav?filename=recording.wav` accepts raw WAV bytes as `application/octet-stream`.
-- Supports uncompressed PCM WAV only: 8-bit or 16-bit, mono or stereo, 8–96 kHz, up to 8 MiB and 180 seconds.
+- `POST /convert/audio/wav/upload` accepts a multipart `file` upload and is visible as a file-picker control in `/docs`.
+- `POST /convert/audio/wav?filename=recording.wav` remains available for raw WAV bytes as `application/octet-stream`.
+- Supports uncompressed PCM WAV only: 8-bit or 16-bit, mono or stereo, 8–96 kHz, up to 8 MiB, 60 seconds, and 600,000 decoded frames.
 - Output is uncompressed PCM WAV, 16-bit mono at 22050 Hz.
 - Processing is in memory; the endpoint returns the result directly and does not create a user-file on disk.
 - No FFmpeg binary or paid service is required. MP3/AAC/AMR decoding and encoding are not implemented yet.
