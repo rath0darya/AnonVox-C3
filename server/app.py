@@ -38,7 +38,8 @@ def formats():
             "max_upload_bytes": MAX_UPLOAD_BYTES,
             "max_duration_seconds": MAX_AUDIO_SECONDS,
             "max_frames": MAX_AUDIO_FRAMES,
-            "endpoint": "/convert/audio/wav"
+            "endpoint": "/convert/audio/wav/upload",
+            "raw_endpoint": "/convert/audio/wav"
         },
         "image": {
             "input": sorted(SUPPORTED_INPUTS),
