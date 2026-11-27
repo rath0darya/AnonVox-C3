@@ -15,7 +15,7 @@ from PIL import Image, UnidentifiedImageError, ImageOps
 app = FastAPI(title="AnonVox-C3 API", version="0.6.0")
 MAX_UPLOAD_BYTES = 8 * 1024 * 1024
 MAX_IMAGE_PIXELS = 12_000_000
-MAX_AUDIO_SECONDS = 60
+MAX_AUDIO_SECONDS = 300
 MAX_AUDIO_FRAMES = 600_000
 MAX_VIDEO_SECONDS = 15
 MAX_VIDEO_PIXELS = 2_073_600
@@ -391,7 +391,7 @@ def convert_audio_mp3_upload(file: UploadFile = File(...)):
     except (TypeError, ValueError):
         duration = 0
     if duration <= 0 or duration > MAX_AUDIO_SECONDS:
-        raise HTTPException(status_code=413, detail="Audio must be between 0 and 60 seconds")
+        raise HTTPException(status_code=413, detail="Audio must be between 0 and 300 seconds (5 minutes)")
     audio = audio_streams[0]
     try:
         sample_rate = int(audio.get("sample_rate") or 0)
@@ -405,7 +405,7 @@ def convert_audio_mp3_upload(file: UploadFile = File(...)):
         ["-map", "0:a:0", "-vn", "-sn", "-dn", "-t", str(MAX_AUDIO_SECONDS),
          "-ac", "1", "-ar", str(AUDIO_OUTPUT_RATE), "-c:a", "libmp3lame",
          "-b:a", "64k", "-map_metadata", "-1", "-map_chapters", "-1", "-write_xing", "0", "-f", "mp3"],
-        45
+        90
     )
     if len(output) > 2 * 1024 * 1024:
         raise HTTPException(status_code=413, detail="Converted audio exceeds the output-size limit")
