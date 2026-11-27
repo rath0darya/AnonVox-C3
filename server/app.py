@@ -374,7 +374,7 @@ def convert_audio_mp3_upload(file: UploadFile = File(...)):
         raw,
         ["-map", "0:a:0", "-vn", "-sn", "-dn", "-t", str(MAX_AUDIO_SECONDS),
          "-ac", "1", "-ar", str(AUDIO_OUTPUT_RATE), "-c:a", "libmp3lame",
-         "-b:a", "64k", "-write_xing", "0", "-f", "mp3"],
+         "-b:a", "64k", "-map_metadata", "-1", "-map_chapters", "-1", "-write_xing", "0", "-f", "mp3"],
         45
     )
     if len(output) > 2 * 1024 * 1024:
@@ -408,17 +408,19 @@ def convert_video_3gp_upload(file: UploadFile = File(...)):
     audio_exists = any(s.get("codec_type") == "audio" for s in streams)
     args = [
         "-map", "0:v:0",
-        "-map", "0:a:0?" if audio_exists else "0:v:0",
         "-t", str(MAX_VIDEO_SECONDS),
         "-vf", "scale=320:240:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=320:240:(ow-iw)/2:(oh-ih)/2,fps=12",
         "-r", "12", "-c:v", "mpeg4", "-profile:v", "0",
         "-b:v", "180k", "-maxrate", "220k", "-bufsize", "440k",
         "-pix_fmt", "yuv420p", "-threads", "1",
-        "-c:a", "aac", "-profile:a", "aac_low", "-b:a", "48k",
-        "-ar", "22050", "-ac", "1", "-f", "3gp"
+        "-map_metadata", "-1", "-map_chapters", "-1"
     ]
-    if not audio_exists:
-        args = [a for a in args if a not in ["-c:a", "aac", "-profile:a", "aac_low", "-b:a", "48k", "-ar", "22050", "-ac", "1"]]
+    if audio_exists:
+        args.extend([
+            "-map", "0:a:0?", "-c:a", "aac", "-profile:a", "aac_low",
+            "-b:a", "48k", "-ar", "22050", "-ac", "1"
+        ])
+    args.extend(["-f", "3gp"])
     output = _run_ffmpeg(raw, args, 60)
     if len(output) > 4 * 1024 * 1024:
         raise HTTPException(status_code=413, detail="Converted video exceeds the output-size limit")
