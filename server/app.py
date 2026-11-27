@@ -1,5 +1,7 @@
 from io import BytesIO
 import json
+import os
+import tempfile
 import struct
 import wave
 import re
@@ -343,6 +345,26 @@ def _run_ffmpeg(raw: bytes, args: list, timeout: int) -> bytes:
     return result.stdout
 
 
+def _run_ffmpeg_to_path(raw: bytes, args: list, output_path: str, timeout: int) -> None:
+    try:
+        subprocess.run(
+            ["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin",
+             "-threads", "1", "-protocol_whitelist", "pipe,crypto,data",
+             "-i", "pipe:0", *args, output_path],
+            input=raw,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            timeout=timeout,
+            check=True
+        )
+    except FileNotFoundError:
+        raise HTTPException(status_code=503, detail="FFmpeg is unavailable on this server")
+    except subprocess.TimeoutExpired:
+        raise HTTPException(status_code=504, detail="Conversion exceeded the free-server time limit; try a shorter or smaller file")
+    except subprocess.CalledProcessError:
+        raise HTTPException(status_code=415, detail="This file's codec or container cannot be converted by the current server")
+
+
 def _read_media_upload(file: UploadFile) -> tuple:
     try:
         raw = file.file.read(MAX_UPLOAD_BYTES + 1)
@@ -421,9 +443,20 @@ def convert_video_3gp_upload(file: UploadFile = File(...)):
             "-b:a", "48k", "-ar", "22050", "-ac", "1"
         ])
     args.extend(["-f", "3gp"])
-    output = _run_ffmpeg(raw, args, 60)
-    if len(output) > 4 * 1024 * 1024:
-        raise HTTPException(status_code=413, detail="Converted video exceeds the output-size limit")
+    args.extend(["-movflags", "+faststart", "-f", "3gp"])
+    # The 3GP muxer needs a seekable destination for a conventional,
+    # handset-friendly moov atom. Use a private ephemeral directory and
+    # delete it before the response is sent; no file survives the request.
+    with tempfile.TemporaryDirectory(prefix="anonvox-") as temp_dir:
+        output_path = os.path.join(temp_dir, "converted.3gp")
+        _run_ffmpeg_to_path(raw, args, output_path, 60)
+        output_size = os.path.getsize(output_path)
+        if output_size <= 0:
+            raise HTTPException(status_code=415, detail="No video output was produced")
+        if output_size > 4 * 1024 * 1024:
+            raise HTTPException(status_code=413, detail="Converted video exceeds the output-size limit")
+        with open(output_path, "rb") as converted:
+            output = converted.read()
     stem = _safe_media_stem(filename, "video")
     return Response(
         content=output,
