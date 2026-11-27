@@ -33,6 +33,26 @@ Early prototype. The phone-side application is planned as a Java ME MIDlet (MIDP
 - server/: hosted conversion API and deployment configuration.
 - docs/: protocol, compatibility, privacy, deployment, and installation notes.
 
+## Image conversion API (v0.4.0)
+
+- `POST /convert/image?output=jpeg&fit=contain` accepts multipart form data for compatibility.
+- `POST /convert/image/raw?output=jpeg&fit=contain&filename=photo.jpg` accepts the image bytes as the request body. This is the preferred route: it streams the request into a bounded in-memory buffer and does not use multipart temporary-file spooling.
+- `fit=contain` preserves the full image and its aspect ratio, without padding or upscaling. A portrait image can therefore become 160x240.
+- `fit=crop` center-crops to 4:3 and fits within 320x240, without upscaling. Large images generally become exactly 320x240.
+- Output responses include `X-Image-Width` and `X-Image-Height` headers. The filename also contains the actual output dimensions.
+- Upload limit: 8 MiB. Decoded pixel limit: 12 million after reduced-resolution JPEG decoding where supported.
+- JPEG output is baseline (non-progressive), quality 82. GIF conversion uses the first frame.
+- The multipart route closes its upload immediately after reading. The raw route avoids multipart spooling entirely. Both return the result directly and create no persistent file or job.
+
+Example raw upload:
+
+```bash
+curl -X POST 'https://anonvox-c3.onrender.com/convert/image/raw?output=jpeg&fit=crop&filename=photo.jpg' \
+  -H 'Content-Type: application/octet-stream' \
+  --data-binary '@photo.jpg' \
+  --output photo-320x240.jpg
+```
+
 ## Conversion roadmap
 
 1. Image conversion and resizing, including large-JPEG handling within strict resource limits.
