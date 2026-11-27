@@ -409,6 +409,21 @@ def convert_audio_mp3_upload(file: UploadFile = File(...)):
     )
     if len(output) > 2 * 1024 * 1024:
         raise HTTPException(status_code=413, detail="Converted audio exceeds the output-size limit")
+    # FFmpeg can exit successfully even when the input container advertises an
+    # audio stream but contains no decodable audio frames. Validate the actual
+    # encoded MP3 before returning it to the user.
+    try:
+        encoded_info = _probe_media(output)
+    except HTTPException:
+        raise HTTPException(status_code=415, detail="The source contains no decodable audio frames; no playable MP3 could be created")
+    encoded_streams = encoded_info.get("streams", [])
+    encoded_audio = [s for s in encoded_streams if s.get("codec_type") == "audio"]
+    try:
+        encoded_duration = float(encoded_info.get("format", {}).get("duration", 0))
+    except (TypeError, ValueError):
+        encoded_duration = 0
+    if not encoded_audio or encoded_duration <= 0 or len(output) < 128:
+        raise HTTPException(status_code=415, detail="The source contains no decodable audio frames; no playable MP3 could be created")
     stem = _safe_media_stem(filename, "audio")
     return Response(
         content=output,
