@@ -12,7 +12,7 @@ from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.responses import Response
 from PIL import Image, UnidentifiedImageError, ImageOps
 
-app = FastAPI(title="AnonVox-C3 API", version="0.5.0")
+app = FastAPI(title="AnonVox-C3 API", version="0.6.0")
 MAX_UPLOAD_BYTES = 8 * 1024 * 1024
 MAX_IMAGE_PIXELS = 12_000_000
 MAX_AUDIO_SECONDS = 60
@@ -32,7 +32,7 @@ def home():
 
 @app.get("/health")
 def health():
-    return {"ok": True, "service": "anonvox-c3", "version": "0.5.0"}
+    return {"ok": True, "service": "anonvox-c3", "version": "0.6.0"}
 
 
 @app.get("/formats")
@@ -392,6 +392,14 @@ def convert_audio_mp3_upload(file: UploadFile = File(...)):
         duration = 0
     if duration <= 0 or duration > MAX_AUDIO_SECONDS:
         raise HTTPException(status_code=413, detail="Audio must be between 0 and 60 seconds")
+    audio = audio_streams[0]
+    try:
+        sample_rate = int(audio.get("sample_rate") or 0)
+        channels = int(audio.get("channels") or 0)
+    except (TypeError, ValueError):
+        sample_rate, channels = 0, 0
+    if sample_rate < 8000 or sample_rate > 96000 or channels < 1 or channels > 2:
+        raise HTTPException(status_code=415, detail="Audio must be 8–96 kHz and mono or stereo")
     output = _run_ffmpeg(
         raw,
         ["-map", "0:a:0", "-vn", "-sn", "-dn", "-t", str(MAX_AUDIO_SECONDS),
@@ -442,7 +450,6 @@ def convert_video_3gp_upload(file: UploadFile = File(...)):
             "-map", "0:a:0?", "-c:a", "aac", "-profile:a", "aac_low",
             "-b:a", "48k", "-ar", "22050", "-ac", "1"
         ])
-    args.extend(["-f", "3gp"])
     args.extend(["-movflags", "+faststart", "-f", "3gp"])
     # The 3GP muxer needs a seekable destination for a conventional,
     # handset-friendly moov atom. Use a private ephemeral directory and
