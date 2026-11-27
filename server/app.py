@@ -11,7 +11,8 @@ from PIL import Image, UnidentifiedImageError, ImageOps
 app = FastAPI(title="AnonVox-C3 API", version="0.5.0")
 MAX_UPLOAD_BYTES = 8 * 1024 * 1024
 MAX_IMAGE_PIXELS = 12_000_000
-MAX_AUDIO_SECONDS = 180
+MAX_AUDIO_SECONDS = 60
+MAX_AUDIO_FRAMES = 600_000
 AUDIO_OUTPUT_RATE = 22050
 PHONE_SIZE = (320, 240)
 PHONE_RATIO = PHONE_SIZE[0] / PHONE_SIZE[1]
@@ -36,6 +37,7 @@ def formats():
             "output": ["PCM WAV, 16-bit mono, 22050 Hz"],
             "max_upload_bytes": MAX_UPLOAD_BYTES,
             "max_duration_seconds": MAX_AUDIO_SECONDS,
+            "max_frames": MAX_AUDIO_FRAMES,
             "endpoint": "/convert/audio/wav"
         },
         "image": {
@@ -199,8 +201,8 @@ def _convert_pcm_wav(raw: bytes, filename: str) -> Response:
             if rate < 8000 or rate > 96000:
                 raise HTTPException(status_code=415, detail="WAV sample rate must be 8000–96000 Hz")
             duration = frames / rate
-            if frames <= 0 or duration > MAX_AUDIO_SECONDS:
-                raise HTTPException(status_code=413, detail="Audio duration exceeds the 180-second limit")
+            if frames <= 0 or duration > MAX_AUDIO_SECONDS or frames > MAX_AUDIO_FRAMES:
+                raise HTTPException(status_code=413, detail="Audio exceeds the 60-second or decoded-frame limit")
             pcm = src.readframes(frames)
             if len(pcm) != frames * channels * width:
                 raise HTTPException(status_code=400, detail="Incomplete or damaged WAV data")
