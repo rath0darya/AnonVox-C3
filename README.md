@@ -53,14 +53,30 @@ curl -X POST 'https://anonvox-c3.onrender.com/convert/image/raw?output=jpeg&fit=
   --output photo-320x240.jpg
 ```
 
+## Audio conversion API (v0.5.0)
+
+- `POST /convert/audio/wav?filename=recording.wav` accepts raw WAV bytes as `application/octet-stream`.
+- Supports uncompressed PCM WAV only: 8-bit or 16-bit, mono or stereo, 8–96 kHz, up to 8 MiB and 180 seconds.
+- Output is uncompressed PCM WAV, 16-bit mono at 22050 Hz.
+- Processing is in memory; the endpoint returns the result directly and does not create a user-file on disk.
+- No FFmpeg binary or paid service is required. MP3/AAC/AMR decoding and encoding are not implemented yet.
+
+Example:
+
+```bash
+curl -X POST 'https://anonvox-c3.onrender.com/convert/audio/wav?filename=voice.wav' \\
+  -H 'Content-Type: application/octet-stream' \\
+  --data-binary '@input.wav' \\
+  --output voice-22050hz-mono.wav
+```
+
 ## Conversion roadmap
 
 1. Image conversion and resizing, including large-JPEG handling within strict resource limits.
-2. Text and document extraction/conversion to plain text or page images.
-3. Audio conversion to tested phone-compatible formats.
-4. Video conversion to tested phone-compatible containers, codecs, dimensions, and bitrates.
-5. Archive listing/extraction with safe path handling.
-6. General file inspection and download support.
+2. Audio conversion, expanding to more codecs only after compatibility and free-tier resource testing.
+3. Video conversion to tested phone-compatible containers, codecs, dimensions, and bitrates.
+4. Archive listing/extraction with safe path handling.
+5. General file inspection and download support.
 
 A format is only advertised as supported after its actual conversion path and output have been tested. All file types means best-effort detection and a useful fallback where conversion is technically possible; it does not mean every format can be faithfully converted.
 
