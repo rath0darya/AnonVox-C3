@@ -53,33 +53,42 @@ curl -X POST 'https://anonvox-c3.onrender.com/convert/image/raw?output=jpeg&fit=
   --output photo-320x240.jpg
 ```
 
-## Audio conversion API (v0.5.0)
+## Audio and video conversion API (v0.6.0)
 
-- `POST /convert/audio/wav/upload` accepts a multipart `file` upload and is visible as a file-picker control in `/docs`.
-- `POST /convert/audio/wav?filename=recording.wav` remains available for raw WAV bytes as `application/octet-stream`.
-- Supports uncompressed PCM WAV only: 8-bit or 16-bit, mono or stereo, 8–96 kHz, up to 8 MiB, 60 seconds, and 600,000 decoded frames.
-- Output is uncompressed PCM WAV, 16-bit mono at 22050 Hz.
-- Processing is in memory; the endpoint returns the result directly and does not create a user-file on disk.
-- No FFmpeg binary or paid service is required. MP3/AAC/AMR decoding and encoding are not implemented yet.
+The Render native Python runtime includes FFmpeg and FFprobe, so the service uses the system tools rather than downloading a large FFmpeg binary through pip.
 
-Example:
+- `POST /convert/audio/mp3/upload` accepts a multipart `file` upload and converts supported audio streams to MP3, mono, 22050 Hz, 64 kbps.
+- `POST /convert/video/3gp/upload` accepts a multipart `file` upload and converts supported video streams to standard 3GP: MPEG-4 Simple Profile, 320x240 maximum, 12 fps, AAC-LC mono audio where present.
+- Audio upload limit: 8 MiB and 60 seconds.
+- Video upload limit: 8 MiB, 15 seconds, and 1920x1080 input dimensions.
+- FFmpeg is limited to one thread and each conversion has a strict timeout. Unsupported, encrypted, damaged, or resource-excessive inputs may be rejected.
+- Audio conversion uses stdin/stdout pipes and does not create a user file on disk.
+- Standard 3GP output requires a seekable muxer destination. It is created inside a private request-scoped temporary directory, read into memory, and the directory is deleted before the HTTP response is sent, including on errors.
+- The existing `/convert/audio/wav/upload` and raw WAV endpoint remain available for PCM WAV input.
+
+Example audio conversion:
 
 ```bash
-curl -X POST 'https://anonvox-c3.onrender.com/convert/audio/wav?filename=voice.wav' \\
-  -H 'Content-Type: application/octet-stream' \\
-  --data-binary '@input.wav' \\
-  --output voice-22050hz-mono.wav
+curl -X POST 'https://anonvox-c3.onrender.com/convert/audio/mp3/upload' \
+  -F 'file=@song.m4a' \
+  --output song-nokia.mp3
+```
+
+Example video conversion:
+
+```bash
+curl -X POST 'https://anonvox-c3.onrender.com/convert/video/3gp/upload' \
+  -F 'file=@clip.mp4' \
+  --output clip-nokia.3gp
 ```
 
 ## Conversion roadmap
 
 1. Image conversion and resizing, including large-JPEG handling within strict resource limits.
-2. Audio conversion, expanding to more codecs only after compatibility and free-tier resource testing.
-3. Video conversion to tested phone-compatible containers, codecs, dimensions, and bitrates.
+2. Broaden real-device compatibility tests for MP3 and 3GP profiles and tune defaults based on Nokia C3-00 playback.
+3. Expand accepted input formats only when decoder support, resource limits, and output validation are confirmed.
 4. Archive listing/extraction with safe path handling.
 5. General file inspection and download support.
-
-A format is only advertised as supported after its actual conversion path and output have been tested. All file types means best-effort detection and a useful fallback where conversion is technically possible; it does not mean every format can be faithfully converted.
 
 ## Safety and privacy
 
