@@ -1,4 +1,6 @@
 from io import BytesIO
+import struct
+import wave
 import re
 import warnings
 
@@ -6,9 +8,11 @@ from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.responses import Response
 from PIL import Image, UnidentifiedImageError, ImageOps
 
-app = FastAPI(title="AnonVox-C3 API", version="0.4.0")
+app = FastAPI(title="AnonVox-C3 API", version="0.5.0")
 MAX_UPLOAD_BYTES = 8 * 1024 * 1024
 MAX_IMAGE_PIXELS = 12_000_000
+MAX_AUDIO_SECONDS = 180
+AUDIO_OUTPUT_RATE = 22050
 PHONE_SIZE = (320, 240)
 PHONE_RATIO = PHONE_SIZE[0] / PHONE_SIZE[1]
 SUPPORTED_INPUTS = {"JPEG", "PNG", "GIF", "BMP", "WEBP"}
@@ -21,7 +25,7 @@ def home():
 
 @app.get("/health")
 def health():
-    return {"ok": True, "service": "anonvox-c3", "version": "0.4.0"}
+    return {"ok": True, "service": "anonvox-c3", "version": "0.5.0"}
 
 
 @app.get("/formats")
@@ -172,3 +176,75 @@ async def convert_image_raw(
             raise HTTPException(status_code=413, detail="File too large; maximum is 8 MiB")
         body.extend(chunk)
     return _convert_image_bytes(bytes(body), output, fit, filename)
+
+
+def _convert_pcm_wav(raw: bytes, filename: str) -> Response:
+    try:
+        with wave.open(BytesIO(raw), "rb") as src:
+            channels = src.getnchannels()
+            width = src.getsampwidth()
+            rate = src.getframerate()
+            frames = src.getnframes()
+            if src.getcomptype() != "NONE":
+                raise HTTPException(status_code=415, detail="Only uncompressed PCM WAV is supported")
+            if channels not in (1, 2) or width not in (1, 2):
+                raise HTTPException(status_code=415, detail="WAV must be 8-bit or 16-bit PCM, mono or stereo")
+            if rate < 8000 or rate > 96000:
+                raise HTTPException(status_code=415, detail="WAV sample rate must be 8000–96000 Hz")
+            duration = frames / rate
+            if frames <= 0 or duration > MAX_AUDIO_SECONDS:
+                raise HTTPException(status_code=413, detail="Audio duration exceeds the 180-second limit")
+            pcm = src.readframes(frames)
+            if len(pcm) != frames * channels * width:
+                raise HTTPException(status_code=400, detail="Incomplete or damaged WAV data")
+    except HTTPException:
+        raise
+    except (wave.Error, EOFError, OSError):
+        raise HTTPException(status_code=415, detail="Invalid or unsupported WAV file")
+
+    if width == 1:
+        vals = [(v - 128) << 8 for v in pcm]
+    else:
+        vals = struct.unpack("<" + "h" * (len(pcm) // 2), pcm)
+    if channels == 2:
+        mono = [(vals[i] + vals[i + 1]) // 2 for i in range(0, len(vals), 2)]
+    else:
+        mono = list(vals)
+
+    out_count = max(1, int(len(mono) * AUDIO_OUTPUT_RATE / rate))
+    out = bytearray(out_count * 2)
+    last = len(mono) - 1
+    for i in range(out_count):
+        pos = i * rate / AUDIO_OUTPUT_RATE
+        left = min(int(pos), last)
+        right = min(left + 1, last)
+        frac = pos - left
+        sample = int(mono[left] * (1 - frac) + mono[right] * frac)
+        struct.pack_into("<h", out, i * 2, max(-32768, min(32767, sample)))
+
+    result = BytesIO()
+    with wave.open(result, "wb") as dst:
+        dst.setnchannels(1)
+        dst.setsampwidth(2)
+        dst.setframerate(AUDIO_OUTPUT_RATE)
+        dst.writeframes(out)
+
+    stem = (filename or "audio").rsplit("/", 1)[-1].rsplit(chr(92), 1)[-1].rsplit(".", 1)[0]
+    stem = re.sub(r"[^A-Za-z0-9._-]", "_", stem[:60]) or "audio"
+    return Response(
+        content=result.getvalue(),
+        media_type="audio/wav",
+        headers={"Content-Disposition": f'attachment; filename="{stem}-22050hz-mono.wav"'}
+    )
+
+
+@app.post("/convert/audio/wav")
+async def convert_audio_wav(request: Request, filename: str = "audio.wav"):
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > MAX_UPLOAD_BYTES:
+            raise HTTPException(status_code=413, detail="Audio file too large; maximum is 8 MiB")
+        body.extend(chunk)
+    if not body:
+        raise HTTPException(status_code=400, detail="Empty audio file")
+    return _convert_pcm_wav(bytes(body), filename)
