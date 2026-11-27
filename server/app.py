@@ -31,6 +31,13 @@ def health():
 @app.get("/formats")
 def formats():
     return {
+        "audio": {
+            "input": ["PCM WAV, 8-bit or 16-bit, mono or stereo"],
+            "output": ["PCM WAV, 16-bit mono, 22050 Hz"],
+            "max_upload_bytes": MAX_UPLOAD_BYTES,
+            "max_duration_seconds": MAX_AUDIO_SECONDS,
+            "endpoint": "/convert/audio/wav"
+        },
         "image": {
             "input": sorted(SUPPORTED_INPUTS),
             "output": ["JPEG", "PNG"],
@@ -44,7 +51,7 @@ def formats():
             "raw_upload": "/convert/image/raw",
             "large_jpeg": "Reduced-resolution JPEG decoding is attempted before the pixel safety check."
         },
-        "note": "GIF conversion uses its first frame. Other conversion types are not implemented yet."
+        "note": "GIF conversion uses its first frame. Audio currently supports PCM WAV only; MP3, AAC and AMR conversion are not implemented yet."
     }
 
 
