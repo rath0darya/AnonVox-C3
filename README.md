@@ -59,7 +59,7 @@ The Render native Python runtime includes FFmpeg and FFprobe, so the service use
 
 - `POST /convert/audio/mp3/upload` accepts a multipart `file` upload and converts supported audio streams to MP3, mono, 22050 Hz, 64 kbps.
 - `POST /convert/video/3gp/upload` accepts a multipart `file` upload and converts supported video streams to standard 3GP: MPEG-4 Simple Profile, 320x240 maximum, 12 fps, AAC-LC mono audio where present.
-- Audio upload limit: 8 MiB and 60 seconds.
+- Audio upload limit: 8 MiB and 300 seconds (5 minutes).
 - Video upload limit: 8 MiB, 15 seconds, and 1920x1080 input dimensions.
 - FFmpeg is limited to one thread and each conversion has a strict timeout. Unsupported, encrypted, damaged, or resource-excessive inputs may be rejected.
 - Audio conversion uses stdin/stdout pipes and does not create a user file on disk.
