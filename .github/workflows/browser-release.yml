@@ -3,6 +3,8 @@ name: Build and release Nokia C3-00 browser
 on:
   push:
     branches: [main]
+    tags:
+      - "browser-v*"
     paths:
       - "midlet/**"
       - "scripts/build-midlet.sh"
@@ -49,10 +51,12 @@ jobs:
           fi
           mkdir -p "$RUNNER_TEMP/j2me-sdk"
           curl --fail --location --retry 3 "$J2ME_SDK_URL" -o "$RUNNER_TEMP/j2me-sdk/sdk.archive"
-          case "$RUNNER_TEMP/j2me-sdk/sdk.archive" in
-            *.zip) unzip -q "$RUNNER_TEMP/j2me-sdk/sdk.archive" -d "$RUNNER_TEMP/j2me-sdk/unpacked" ;;
-            *) mkdir -p "$RUNNER_TEMP/j2me-sdk/unpacked"; tar -xf "$RUNNER_TEMP/j2me-sdk/sdk.archive" -C "$RUNNER_TEMP/j2me-sdk/unpacked" ;;
-          esac
+          mkdir -p "$RUNNER_TEMP/j2me-sdk/unpacked"
+          if unzip -tq "$RUNNER_TEMP/j2me-sdk/sdk.archive" >/dev/null 2>&1; then
+            unzip -q "$RUNNER_TEMP/j2me-sdk/sdk.archive" -d "$RUNNER_TEMP/j2me-sdk/unpacked"
+          else
+            tar -xf "$RUNNER_TEMP/j2me-sdk/sdk.archive" -C "$RUNNER_TEMP/j2me-sdk/unpacked"
+          fi
           echo "WTK_HOME=$RUNNER_TEMP/j2me-sdk/unpacked" >> "$GITHUB_ENV"
 
       - name: Build preverified MIDlet
