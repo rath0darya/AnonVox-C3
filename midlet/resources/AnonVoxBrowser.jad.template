@@ -1,0 +1,8 @@
+MIDlet-Name: AnonVox Browser
+MIDlet-Version: @VERSION@
+MIDlet-Vendor: AnonVox
+MIDlet-1: AnonVox Browser,,AnonVoxBrowser
+MicroEdition-Profile: MIDP-2.0
+MicroEdition-Configuration: CLDC-1.1
+MIDlet-Jar-URL: AnonVoxBrowser.jar
+MIDlet-Jar-Size: @JAR_SIZE@
