@@ -1,0 +1,88 @@
+name: Build and release Nokia C3-00 browser
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "midlet/**"
+      - "scripts/build-midlet.sh"
+      - ".github/workflows/browser-release.yml"
+  pull_request:
+    paths:
+      - "midlet/**"
+      - "scripts/build-midlet.sh"
+      - ".github/workflows/browser-release.yml"
+  push:
+    tags:
+      - "browser-v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Browser version (for example 0.1.0)"
+        required: true
+        default: "0.1.0"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 8
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "8"
+
+      - name: Install build utilities
+        run: sudo apt-get update && sudo apt-get install -y unzip
+
+      - name: Install Java ME SDK
+        env:
+          J2ME_SDK_URL: ${{ secrets.J2ME_SDK_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "${J2ME_SDK_URL:-}" ]; then
+            echo "::error::Add repository secret J2ME_SDK_URL containing a direct HTTPS URL to a Linux Java ME WTK/SDK archive with cldcapi11.jar, midpapi20.jar and executable preverify."
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/j2me-sdk"
+          curl --fail --location --retry 3 "$J2ME_SDK_URL" -o "$RUNNER_TEMP/j2me-sdk/sdk.archive"
+          case "$RUNNER_TEMP/j2me-sdk/sdk.archive" in
+            *.zip) unzip -q "$RUNNER_TEMP/j2me-sdk/sdk.archive" -d "$RUNNER_TEMP/j2me-sdk/unpacked" ;;
+            *) mkdir -p "$RUNNER_TEMP/j2me-sdk/unpacked"; tar -xf "$RUNNER_TEMP/j2me-sdk/sdk.archive" -C "$RUNNER_TEMP/j2me-sdk/unpacked" ;;
+          esac
+          echo "WTK_HOME=$RUNNER_TEMP/j2me-sdk/unpacked" >> "$GITHUB_ENV"
+
+      - name: Build preverified MIDlet
+        env:
+          BROWSER_VERSION: ${{ github.event.inputs.version || (startsWith(github.ref, 'refs/tags/browser-v') && replace(github.ref_name, 'browser-v', '') || '0.1.0') }}
+        run: bash scripts/build-midlet.sh
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: anonvox-browser-${{ env.BROWSER_VERSION || 'build' }}
+          path: |
+            dist/AnonVoxBrowser.jar
+            dist/AnonVoxBrowser.jad
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/browser-v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: AnonVox Browser ${{ github.ref_name }}
+          generate_release_notes: true
+          files: |
+            dist/AnonVoxBrowser.jar
+            dist/AnonVoxBrowser.jad
+          body: |
+            Nokia C3-00 Java ME browser build.
+
+            Install the JAD when supported by your phone. The JAR is included as a direct download.
+            Compatibility is limited by the handset's MIDP implementation, TLS stack and certificates.
