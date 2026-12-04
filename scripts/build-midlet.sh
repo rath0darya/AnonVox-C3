@@ -44,6 +44,7 @@ jar cfm "$DIST/AnonVoxBrowser.jar" "$OUT/MANIFEST.MF" -C "$OUT/preverified" .
 
 JAR_SIZE="$(wc -c < "$DIST/AnonVoxBrowser.jar" | tr -d ' ')"
 VERSION="${BROWSER_VERSION:-0.1.0}"
+VERSION="${VERSION#browser-v}"
 sed -e "s/@VERSION@/$VERSION/g" -e "s/@JAR_SIZE@/$JAR_SIZE/g" \
   "$ROOT/midlet/resources/AnonVoxBrowser.jad.template" > "$DIST/AnonVoxBrowser.jad"
 
