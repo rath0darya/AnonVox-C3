@@ -5,7 +5,6 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="$ROOT/build"
 DIST="$ROOT/dist"
 SRC="$ROOT/midlet/src"
-RES="$ROOT/midlet/res"
 WTK_HOME="${WTK_HOME:-}"
 
 if [[ -z "$WTK_HOME" || ! -d "$WTK_HOME" ]]; then
@@ -39,7 +38,6 @@ javac -source 1.3 -target 1.1 -bootclasspath "$BOOT" -encoding UTF-8 \
 "$PREVERIFY" -classpath "$BOOT" -d "$OUT/preverified" "$OUT/classes"
 
 cp "$ROOT/midlet/resources/MANIFEST.MF" "$OUT/MANIFEST.MF"
-if [[ -d "$RES" ]]; then cp -R "$RES/." "$OUT/preverified/"; fi
 jar cfm "$DIST/AnonVoxBrowser.jar" "$OUT/MANIFEST.MF" -C "$OUT/preverified" .
 
 JAR_SIZE="$(wc -c < "$DIST/AnonVoxBrowser.jar" | tr -d ' ')"
