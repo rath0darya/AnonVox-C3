@@ -7,9 +7,6 @@ on:
       - "midlet/**"
       - "scripts/build-midlet.sh"
       - ".github/workflows/browser-release.yml"
-  create:
-    tags:
-      - "browser-v*"
   pull_request:
     paths:
       - "midlet/**"
@@ -60,13 +57,13 @@ jobs:
 
       - name: Build preverified MIDlet
         env:
-          BROWSER_VERSION: ${{ github.event.inputs.version || (startsWith(github.ref, 'refs/tags/browser-v') && replace(github.ref_name, 'browser-v', '') || '0.1.0') }}
+          BROWSER_VERSION: ${{ github.event.inputs.version || github.ref_name || '0.1.0' }}
         run: bash scripts/build-midlet.sh
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: anonvox-browser-${{ env.BROWSER_VERSION || 'build' }}
+          name: anonvox-browser-${{ github.event.inputs.version || github.ref_name || 'build' }}
           path: |
             dist/AnonVoxBrowser.jar
             dist/AnonVoxBrowser.jad
