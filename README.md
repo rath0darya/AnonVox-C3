@@ -27,9 +27,17 @@ Early prototype. The phone-side application is planned as a Java ME MIDlet (MIDP
 - Preserve aspect ratio by default; offer crop-to-fill as an explicit option.
 - Keep phone-side memory and internal storage use minimal.
 
+## Java ME browser (new)
+
+- `midlet/`: Nokia C3-00 browser MIDlet source, manifest, and JAD template.
+- `scripts/build-midlet.sh`: compile, CLDC-preverify, and package the MIDlet using a compatible Java ME SDK.
+- `.github/workflows/browser-release.yml`: build artifacts on pushes/PRs and publish JAR/JAD assets for `browser-v*` tags.
+- `docs/BROWSER_RELEASE_PIPELINE.md`: one-time GitHub Actions SDK secret setup.
+
+The release workflow requires a repository Actions secret named `J2ME_SDK_URL` pointing to a trusted, licence-compatible Linux Java ME SDK archive. It intentionally fails closed if the SDK is not configured; it will not publish an un-preverified or placeholder JAR. See `midlet/README.md` before building.
+
 ## Planned components
 
-- midlet/: Java ME client source and build configuration.
 - server/: hosted conversion API and deployment configuration.
 - docs/: protocol, compatibility, privacy, deployment, and installation notes.
 
