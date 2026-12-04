@@ -7,14 +7,14 @@ on:
       - "midlet/**"
       - "scripts/build-midlet.sh"
       - ".github/workflows/browser-release.yml"
+  create:
+    tags:
+      - "browser-v*"
   pull_request:
     paths:
       - "midlet/**"
       - "scripts/build-midlet.sh"
       - ".github/workflows/browser-release.yml"
-  push:
-    tags:
-      - "browser-v*"
   workflow_dispatch:
     inputs:
       version:
