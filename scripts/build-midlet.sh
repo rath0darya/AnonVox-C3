@@ -38,6 +38,7 @@ javac -source 1.3 -target 1.1 -bootclasspath "$BOOT" -encoding UTF-8 \
 "$PREVERIFY" -classpath "$BOOT" -d "$OUT/preverified" "$OUT/classes"
 
 cp "$ROOT/midlet/resources/MANIFEST.MF" "$OUT/MANIFEST.MF"
+rsvg-convert --width=32 --height=32 "$ROOT/midlet/resources/icon.svg" > "$OUT/preverified/icon.png"
 jar cfm "$DIST/AnonVoxBrowser.jar" "$OUT/MANIFEST.MF" -C "$OUT/preverified" .
 
 JAR_SIZE="$(wc -c < "$DIST/AnonVoxBrowser.jar" | tr -d ' ')"
