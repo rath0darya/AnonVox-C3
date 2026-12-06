@@ -2,7 +2,7 @@ Manifest-Version: 1.0
 MIDlet-Name: AnonVox Browser
 MIDlet-Version: 0.1.0
 MIDlet-Vendor: AnonVox
-MIDlet-1: AnonVox Browser,,AnonVoxBrowser
+MIDlet-1: AnonVox Browser, /icon.png, AnonVoxBrowser
 MicroEdition-Profile: MIDP-2.0
 MicroEdition-Configuration: CLDC-1.1
 
