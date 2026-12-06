@@ -17,9 +17,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Browser version (for example 0.1.0)"
+        description: "Browser version (for example 1.0.0)"
         required: true
-        default: "0.1.0"
+        default: "1.0.0"
 
 permissions:
   contents: write
@@ -31,40 +31,21 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
 
-      - name: Set up JDK 8
+      - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "8"
+          java-version: "17"
 
       - name: Install build utilities
         run: sudo apt-get update && sudo apt-get install -y unzip librsvg2-bin
 
-      - name: Install Java ME SDK
-        env:
-          J2ME_SDK_URL: ${{ secrets.J2ME_SDK_URL }}
-        run: |
-          set -euo pipefail
-          if [ -z "${J2ME_SDK_URL:-}" ]; then
-            echo "::error::Add repository secret J2ME_SDK_URL containing a direct HTTPS URL to a Linux Java ME WTK/SDK archive with cldcapi11.jar, midpapi20.jar and executable preverify."
-            exit 1
-          fi
-          mkdir -p "$RUNNER_TEMP/j2me-sdk"
-          curl --fail --location --retry 3 "$J2ME_SDK_URL" -o "$RUNNER_TEMP/j2me-sdk/sdk.archive"
-          mkdir -p "$RUNNER_TEMP/j2me-sdk/unpacked"
-          if unzip -tq "$RUNNER_TEMP/j2me-sdk/sdk.archive" >/dev/null 2>&1; then
-            unzip -q "$RUNNER_TEMP/j2me-sdk/sdk.archive" -d "$RUNNER_TEMP/j2me-sdk/unpacked"
-          else
-            tar -xf "$RUNNER_TEMP/j2me-sdk/sdk.archive" -C "$RUNNER_TEMP/j2me-sdk/unpacked"
-          fi
-          echo "WTK_HOME=$RUNNER_TEMP/j2me-sdk/unpacked" >> "$GITHUB_ENV"
-
-      - name: Build preverified MIDlet
+      - name: Build and verify MIDlet
         env:
           BROWSER_VERSION: ${{ github.event.inputs.version || github.ref_name || '0.1.0' }}
         run: bash scripts/build-midlet.sh
 
-      - name: Upload build artifacts
+      - name: Upload JAR and JAD build artifacts
         uses: actions/upload-artifact@v4
         with:
           name: anonvox-browser-${{ github.event.inputs.version || github.ref_name || 'build' }}
@@ -73,11 +54,12 @@ jobs:
             dist/AnonVoxBrowser.jad
           if-no-files-found: error
 
-      - name: Publish GitHub Release
+      - name: Publish versioned GitHub Release
         if: startsWith(github.ref, 'refs/tags/browser-v')
         uses: softprops/action-gh-release@v2
         with:
           name: AnonVox Browser ${{ github.ref_name }}
+          tag_name: ${{ github.ref_name }}
           generate_release_notes: true
           files: |
             dist/AnonVoxBrowser.jar
@@ -86,4 +68,4 @@ jobs:
             Nokia C3-00 Java ME browser build.
 
             Install the JAD when supported by your phone. The JAR is included as a direct download.
-            Compatibility is limited by the handset's MIDP implementation, TLS stack and certificates.
+            Compatibility depends on the handset's MIDP implementation, TLS stack and certificates.
