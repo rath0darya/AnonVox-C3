@@ -41,3 +41,11 @@ git push origin browser-v0.1.0
 ```
 
 GitHub Actions only publishes a Release after the compile, preverification, packaging, and basic JAR/JAD checks succeed. A successful CI build is not a substitute for testing on a physical Nokia C3-00.
+
+## Gateway mode and connection preferences (browser v1.0 source)
+
+The MIDlet now routes entered destinations through the configured gateway instead of attempting modern HTTPS directly from the handset. Configure the gateway in **Settings**. The default Render hostname is a placeholder/example and must be replaced with a reachable legacy-HTTP front door if the handset cannot use TLS.
+
+The Settings screen offers Automatic (Wi-Fi preferred), Wi-Fi only, Mobile data only, and Ask/handset selection. These are saved preferences, not guaranteed bearer controls: standard MIDP 2.0 Generic Connection Framework does not provide a portable API to enumerate, force, or fail over between Wi-Fi and cellular packet-data bearers. The Nokia firmware, Java application access-point settings, and operator configuration select the actual connection. To enforce the selected bearer, a Nokia-specific API/SDK or a handset-level access-point configuration is required. Automatic fallback is therefore not guaranteed by this portable MIDlet.
+
+The app uses the handset's HTTP stack only for the gateway URL. The gateway performs the modern HTTPS origin fetch. If the gateway endpoint redirects the phone to HTTPS, the old handset may still fail; the configured front door must accept plain HTTP from the phone and forward to the cloud service over HTTPS. Plain HTTP is not private: do not send passwords, payment details, or session secrets.
