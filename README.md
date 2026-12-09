@@ -101,3 +101,16 @@ curl -X POST 'https://anonvox-c3.onrender.com/convert/video/3gp/upload' \
 ## Safety and privacy
 
 Uploads may contain sensitive information. The service should process only what is needed for the requested conversion, stream the result, and discard application-owned buffers and temporary artifacts immediately afterward. Users should not upload confidential material unless they trust the hosting provider. Never commit API keys or secrets.
+
+## Nokia C3-00 web gateway (v1.0)
+
+The new `server/browser_gateway.py` extends the existing FastAPI application with:
+
+- `GET /gateway`: compact legacy landing page.
+- `GET /browse?url=https%3A%2F%2Fexample.com`: server-side HTTP/HTTPS fetch and simplified HTML response.
+- Modern TLS is handled by the cloud server, not by the Nokia handset.
+- Outbound requests are GET-only, public-IP validated, DNS-pinned, redirect-revalidated, and limited by response size, timeout, and redirect count.
+- Scripts, styles, forms, frames, and embedded active content are removed. Links are rewritten through the gateway.
+- Existing image/audio/video conversion routes remain available.
+
+Deploy with the updated `render.yaml` and see [docs/WEB_GATEWAY.md](docs/WEB_GATEWAY.md). This is a text-first compatibility gateway, not a full JavaScript browser. Test the actual HTTP transport and rendering on the Nokia C3-00 before treating it as device-compatible.
