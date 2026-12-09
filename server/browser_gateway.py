@@ -140,7 +140,9 @@ class _LegacyHTML(HTMLParser):
     def handle_starttag(self, tag, attrs):
         tag = tag.lower()
         if tag in self.DROP:
-            self.drop += 1
+            # These HTML elements are void elements and have no closing tag.
+            if tag not in {"meta", "link", "input", "embed"}:
+                self.drop += 1
             return
         if self.drop:
             return
