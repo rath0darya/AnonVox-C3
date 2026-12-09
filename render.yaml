@@ -4,5 +4,5 @@ services:
     runtime: python
     plan: free
     buildCommand: pip install -r server/requirements.txt
-    startCommand: uvicorn app:app --app-dir server --host 0.0.0.0 --port $PORT
+    startCommand: uvicorn browser_gateway:app --app-dir server --host 0.0.0.0 --port $PORT
     healthCheckPath: /health
