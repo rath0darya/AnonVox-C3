@@ -13,7 +13,7 @@ public final class AnonVoxBrowser extends MIDlet implements CommandListener {
     private Display display;
     private BrowserCanvas browser;
     private TextBox addressBox;
-    private TextBox gatewayBox;
+    private TextField gatewayField;
     private Form settingsForm;
     private ChoiceGroup networkChoice;
     private String currentUrl = "https://example.com/";
@@ -63,7 +63,7 @@ public final class AnonVoxBrowser extends MIDlet implements CommandListener {
         }
         if (screen == settingsForm) {
             if (command == saveCommand) {
-                gateway = normalizeGateway(gatewayBox.getString());
+                gateway = normalizeGateway(gatewayField.getString());
                 int selected = networkChoice.getSelectedIndex();
                 networkMode = selected == 1 ? "WIFI" : selected == 2 ? "MOBILE" : selected == 3 ? "ASK" : "AUTO";
                 saveSettings();
@@ -78,7 +78,7 @@ public final class AnonVoxBrowser extends MIDlet implements CommandListener {
             addressBox.setString(currentUrl);
             display.setCurrent(addressBox);
         } else if (command == settingsCommand) {
-            gatewayBox.setString(gateway);
+            gatewayField.setString(gateway);
             selectNetworkChoice();
             display.setCurrent(settingsForm);
         } else if (command == backCommand) {
@@ -92,13 +92,13 @@ public final class AnonVoxBrowser extends MIDlet implements CommandListener {
 
     private void buildSettings() {
         settingsForm = new Form("ANONVOX Settings");
-        gatewayBox = new TextBox("Gateway HTTP address", gateway, 180, TextField.URL);
+        gatewayField = new TextField("Gateway HTTP address", gateway, 180, TextField.URL);
         networkChoice = new ChoiceGroup("Internet connection", ChoiceGroup.EXCLUSIVE);
         networkChoice.append("Automatic (Wi-Fi preferred)", null);
         networkChoice.append("Wi-Fi only", null);
         networkChoice.append("Mobile data only", null);
         networkChoice.append("Ask / handset selection", null);
-        settingsForm.append(gatewayBox);
+        settingsForm.append(gatewayField);
         settingsForm.append(networkChoice);
         settingsForm.append("Connection choices are preferences. Standard MIDP does not expose a portable API to force Wi-Fi versus packet data; handset firmware/network settings decide the actual route.");
         settingsForm.addCommand(saveCommand);
